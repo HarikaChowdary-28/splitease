@@ -130,6 +130,31 @@ public class ExpenseService {
         return result;
     }
 
+    //list all expenses in a group
+    public List<ExpenseResponse> listGroupExpenses(Long groupId){
+        //verify if the group exists (send 404 if not)
+        groupRepository.findById(groupId).orElseThrow(()->new NotFoundException("Group not found: "+groupId));
+        List<Expense> expenses=expenseRepository.findByGroupId(groupId);
+
+        List<ExpenseResponse> result=new ArrayList<>();
+        for(Expense e: expenses){
+            result.add(toResponse(e));
+        }
+        return result;
+    }
+
+    //view one expense
+    public ExpenseResponse getExpense(Long id){
+        Expense expense=expenseRepository.findById(id).orElseThrow(()->new NotFoundException("Expense not found: "+id));
+        return toResponse(expense);
+    }
+
+    //delete one expense(its shares go with it via cascade)
+    public void deleteExpense(Long id){
+        Expense expense=expenseRepository.findById(id).orElseThrow(()->new NotFoundException("Expense not found: "+id));
+        expenseRepository.delete(expense);
+    }
+
     //entity -> DTO conversion
     private ExpenseResponse toResponse(Expense e){
         ExpenseResponse resp=new ExpenseResponse();

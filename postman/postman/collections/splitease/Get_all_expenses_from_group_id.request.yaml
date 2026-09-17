@@ -1,0 +1,5 @@
+$kind: http-request
+description: ""
+url: http://localhost:8080/api/groups/1/expenses
+method: GET
+order: 4503553664167329

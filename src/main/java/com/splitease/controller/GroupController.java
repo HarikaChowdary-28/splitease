@@ -15,6 +15,8 @@ import com.splitease.dto.ExpenseResponse;
 import com.splitease.dto.CreateExpenseRequest;
 import com.splitease.service.ExpenseService;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/groups")
 public class GroupController {
@@ -45,5 +47,10 @@ public class GroupController {
     public ResponseEntity<ExpenseResponse> createExpense(@PathVariable Long id, @Valid @RequestBody CreateExpenseRequest request){
         ExpenseResponse response=expenseService.createExpense(id, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+    @GetMapping("/{id}/expenses")
+    public ResponseEntity<List<ExpenseResponse>> listGroupExpenses(@PathVariable Long id){
+        List<ExpenseResponse> expenses=expenseService.listGroupExpenses(id);
+        return ResponseEntity.ok(expenses);
     }
 }
