@@ -10,41 +10,58 @@ import com.splitease.model.*;
 import com.splitease.repository.GroupRepository;
 import com.splitease.repository.UserRepository;
 import com.splitease.repository.ExpenseRepository;
+import com.splitease.repository.MembershipRepository;
+
+import org.springframework.transaction.annotation.Transactional;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 
 @Service
 public class ExpenseService {
     private final ExpenseRepository expenseRepository;
-    private final UserRepository userRepository;
     private final GroupRepository groupRepository;
+    private final MembershipRepository membershipRepository;
 
-    public ExpenseService(ExpenseRepository expenseRepository, UserRepository userRepository, GroupRepository groupRepository){
+    public ExpenseService(ExpenseRepository expenseRepository, UserRepository userRepository, GroupRepository groupRepository, MembershipRepository membershipRepository){
         this.expenseRepository=expenseRepository;
         this.groupRepository=groupRepository;
-        this.userRepository=userRepository;
+        this.membershipRepository=membershipRepository;
     }
+
+    //the expense, its shares and all balance changes commit together or none do. ACID prop's.
+    @Transactional
     public ExpenseResponse createExpense(Long groupId, CreateExpenseRequest request){
         // get group and payer
         Group group=groupRepository.findById(groupId).orElseThrow(()->new NotFoundException("Group not found: " +groupId));
-        User payer=userRepository.findById(request.getPaidBy()).orElseThrow(()->new NotFoundException("user not found:"+request.getPaidBy()));
+
+        //all members of the group, keyed by userId for easy lookup
+        Map<Long, Membership> members=membersByUserId(groupId);
+        Membership payer= requireMember(members, request.getPaidBy(), groupId);
 
         //build the expense
         Expense expense=new Expense();
         expense.setGroup(group);
-        expense.setPaidBy(payer);
+        expense.setPaidBy(payer.getUser());
         expense.setDescription(request.getDescription());
         expense.setAmount(request.getAmount());
         expense.setSplitType(request.getSplitType());
 
-        List<ExpenseShare> shares=buildShares(expense, request);
+        List<ExpenseShare> shares=buildShares(expense, request, members, groupId);
         expense.getShares().addAll(shares);
 
+        //balances: the payer is owed the full amount, each share holder owes their share.
+        //each changed membership gets its @version bumped when transaction commits.
+        payer.credit(expense.getAmount());
+        for(ExpenseShare share: shares){
+            members.get(share.getUser().getId()).debit(share.getShareAmount());
+        }
         //save once
         Expense saved=expenseRepository.save(expense);
 
@@ -52,7 +69,7 @@ public class ExpenseService {
         return toResponse(saved);
     }
     //split logic
-    private List<ExpenseShare> buildShares(Expense expense, CreateExpenseRequest request){
+    private List<ExpenseShare> buildShares(Expense expense, CreateExpenseRequest request, Map<Long, Membership> members, Long groupId){
         List<SplitInput> splits=request.getSplits();
 
         //1. compute the rupee amount for each person based on split type
@@ -65,12 +82,12 @@ public class ExpenseService {
         //2. turn each (user, amount) into an expenseshare linked to expense
         List<ExpenseShare> shares=new ArrayList<>();
         for(int i=0; i<splits.size(); i++){
-            Long userId=splits.get(i).getUserId();
-            User member=userRepository.findById(userId).orElseThrow(()-> new NotFoundException("user not found: "+userId));
+            //must be a member of this group to be part of the split
+            Membership member=requireMember(members, splits.get(i).getUserId(), groupId);
 
             ExpenseShare share=new ExpenseShare();
             share.setExpense(expense);
-            share.setUser(member);
+            share.setUser(member.getUser());
             share.setShareAmount(amounts.get(i));
             shares.add(share);
         }
@@ -131,6 +148,7 @@ public class ExpenseService {
     }
 
     //list all expenses in a group
+    @Transactional(readOnly = true)
     public List<ExpenseResponse> listGroupExpenses(Long groupId){
         //verify if the group exists (send 404 if not)
         groupRepository.findById(groupId).orElseThrow(()->new NotFoundException("Group not found: "+groupId));
@@ -144,15 +162,43 @@ public class ExpenseService {
     }
 
     //view one expense
+    @Transactional(readOnly = true)
     public ExpenseResponse getExpense(Long id){
         Expense expense=expenseRepository.findById(id).orElseThrow(()->new NotFoundException("Expense not found: "+id));
         return toResponse(expense);
     }
 
     //delete one expense(its shares go with it via cascade)
-    public void deleteExpense(Long id){
+    //returns the groupId
+    @Transactional
+    public Long deleteExpense(Long id){
         Expense expense=expenseRepository.findById(id).orElseThrow(()->new NotFoundException("Expense not found: "+id));
+        Long groupId=expense.getGroup().getId();
+        Map<Long, Membership> members=membersByUserId(groupId);
+        requireMember(members, expense.getPaidBy().getId(), groupId).debit(expense.getAmount());
+        for(ExpenseShare share: expense.getShares()){
+            requireMember(members, share.getUser().getId(), groupId).credit(share.getShareAmount());
+        }
+
+
         expenseRepository.delete(expense);
+        return groupId;
+    }
+
+    private Map<Long, Membership> membersByUserId(Long groupId){
+        Map<Long, Membership> members=new HashMap<>();
+        for(Membership m: membershipRepository.findByGroupIdWithUser(groupId)){
+            members.put(m.getUser().getId(), m);
+        }
+        return members;
+    }
+
+    private Membership requireMember(Map<Long, Membership> members, Long userId, Long groupId){
+        Membership m=members.get(userId);
+        if(m==null){
+            throw new BadRequestException("User "+userId+" is not a member of group "+groupId);
+        }
+        return m;
     }
 
     //entity -> DTO conversion

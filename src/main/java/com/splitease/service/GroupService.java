@@ -7,6 +7,9 @@ import com.splitease.model.Group;
 import com.splitease.model.User;
 import com.splitease.repository.GroupRepository;
 import com.splitease.repository.UserRepository;
+
+import org.springframework.transaction.annotation.Transactional;
+
 import org.springframework.stereotype.Service;
 import com.splitease.exception.NotFoundException;
 
@@ -18,6 +21,7 @@ public class GroupService {
         this.groupRepository=groupRepository;
         this.userRepository=userRepository;
     }
+    @Transactional
     public GroupResponse createGroup(CreateGroupRequest request){
         //look for user who created the group
         User creator=userRepository.findById(request.getCreatedBy()).orElseThrow(()->new NotFoundException("User not found: "+request.getCreatedBy()));
@@ -33,6 +37,7 @@ public class GroupService {
         //entity-> response dto
         return toResponse(saved);
     }
+    @Transactional(readOnly = true)
     public GroupResponse getGroup(Long id){
         Group group=groupRepository.findById(id).orElseThrow(()->new NotFoundException("Group not found:"+id));
         return toResponse(group);
