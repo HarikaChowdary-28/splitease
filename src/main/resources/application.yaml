@@ -7,9 +7,12 @@ spring:
     hibernate:
       ddl-auto: update
     show-sql: true
+    #one session per @Transactional method
+    open-in-view: false
     properties:
       hibernate:
         format_sql: true
+        order_updates: true
     server:
       error:
         include-stacktrace: never

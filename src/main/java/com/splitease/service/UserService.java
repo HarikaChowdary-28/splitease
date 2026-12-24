@@ -5,6 +5,7 @@ import com.splitease.dto.UserResponse;
 import com.splitease.model.User;
 import com.splitease.repository.UserRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserService {
@@ -12,6 +13,7 @@ public class UserService {
     public UserService(UserRepository userRepository){
         this.userRepository=userRepository;
     }
+    @Transactional
     public UserResponse createUser(CreateUserRequest request){
         //DTO->entity conversion
         User user=new User();

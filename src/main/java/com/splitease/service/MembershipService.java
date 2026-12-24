@@ -10,6 +10,7 @@ import com.splitease.repository.GroupRepository;
 import com.splitease.repository.MembershipRepository;
 import com.splitease.repository.UserRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class MembershipService {
@@ -21,6 +22,7 @@ public class MembershipService {
         this.membershipRepository=membershipRepository;
         this.userRepository=userRepository;
     }
+    @Transactional
     public MembershipResponse addMember(Long groupId, AddMemberRequest request){
         //look for the group
         Group group=groupRepository.findById(groupId).orElseThrow(()->new NotFoundException("group not found: "+groupId));

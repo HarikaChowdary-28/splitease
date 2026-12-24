@@ -13,10 +13,11 @@ import java.util.List;
 @Setter
 public class CreateExpenseRequest {
     @NotNull
-    private long paidBy;
+    private Long paidBy;
 
     @NotNull
     @Positive
+    @Digits(integer=10, fraction=2)
     private BigDecimal amount;
 
     @NotBlank

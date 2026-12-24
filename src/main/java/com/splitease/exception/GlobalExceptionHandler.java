@@ -9,6 +9,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.dao.ConcurrencyFailureException;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -43,6 +44,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorReponse> handleConflict(DataIntegrityViolationException ex, HttpServletRequest req){
         return build(HttpStatus.CONFLICT, "this action conflicts with an existing record(duplicate or constraint)", req);
+    }
+
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    public ResponseEntity<ErrorReponse> handleConcurrentUpdate(ConcurrencyFailureException ex, HttpServletRequest req){
+        return build(HttpStatus.CONFLICT, "This group was being updated by another user at the same time, Please try again,", req);
     }
 
     //500- internal server error
